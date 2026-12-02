@@ -4,7 +4,7 @@
 \alias{sim_model_from_fits}
 \title{Build a \code{sim_model()} from Fitted Cox Models}
 \usage{
-sim_model_from_fits(fits, data, types, limits = numeric())
+sim_model_from_fits(fits, data, types, limits = numeric(), marks = list())
 }
 \arguments{
 \item{fits}{Named list of \code{\link[survival:coxph]{survival::coxph()}} fits, one per process.}
@@ -19,6 +19,11 @@ with the same names as \code{fits}.}
 
 \item{limits}{Named numeric vector giving \code{limit} for any \code{"transient"}
 process not using the default (\code{limit = Inf}).}
+
+\item{marks}{Named list of \code{\link[=sim_mark]{sim_mark()}}s, time-varying covariates the
+fits use by name, e.g. a count of events since the last visit, kept by
+the fits as a time-varying column. The covariates their \code{init} takes
+are resampled from \code{data} with the others.}
 }
 \value{
 A \code{\link[=sim_model]{sim_model()}}, ready for \code{\link[=simulate_events]{simulate_events()}}.
@@ -40,7 +45,8 @@ follow-up ends at the last time in \code{data}.
 A formula term naming another process (e.g. \code{relapse} in
 \code{~ L0 + relapse}) becomes a \code{\link[=sim_effect]{sim_effect()}} from that process. Its
 coefficient is only valid if that fit treated it as time-varying (e.g.
-using \code{\link[=format_interval_data]{format_interval_data()}}).
+using \code{\link[=format_interval_data]{format_interval_data()}}). Likewise, a term naming one of \code{marks}
+becomes a \code{\link[=sim_effect]{sim_effect()}} from that mark.
 }
 \examples{
 library(survival)
@@ -88,6 +94,44 @@ rbind(
   observed = prop.table(table(factor(observed_data$event, event_levels))),
   simulated = prop.table(table(new_data$event))
 )
+
+# A time-varying covariate kept by the fits, here the number of relapses
+# so far counted up to 2, is passed as a sim_mark() so it keeps changing
+# in the simulation:
+relapses <- sim_mark(
+  init = function(N) rep(0, N),
+  update = "relapse",
+  draw = function(value) pmin(value + 1, 2)
+)
+relapse_model <- sim_model(
+  L0 = sim_covariate(function(N) runif(N)),
+  n = relapses,
+  censoring = sim_process("censoring", eta = 0.1, nu = 1),
+  relapse = sim_process("transient", eta = 0.5, nu = 1),
+  death = sim_process("terminal", eta = 0.1, nu = 1),
+  effects = list(sim_effect(death ~ L0 + n, coef = c(0.5, 0.8)))
+)
+relapse_data <- format_interval_data(
+  simulate_events(relapse_model, n = 1000),
+  mark_cols = "n"
+)
+fit_event <- function(event) {
+  coxph(
+    Surv(tstart, tstop, relapse_data$event == event) ~ L0 + n,
+    data = relapse_data
+  )
+}
+refitted <- sim_model_from_fits(
+  list(
+    censoring = fit_event("censoring"),
+    relapse = fit_event("relapse"),
+    death = fit_event("death")
+  ),
+  relapse_data,
+  types = c(censoring = "censoring", relapse = "transient", death = "terminal"),
+  marks = list(n = relapses)
+)
+head(simulate_events(refitted, n = 5))
 }
 \seealso{
 \code{\link[=simulate_events]{simulate_events()}}

@@ -1497,3 +1497,71 @@ test_that("simulate_events errors when follow-up can never end", {
   data <- simulate_events(model, n = 5, cens = 0, max_cens = 2, seed = 1)
   expect_true(all(data$event == "max_cens"))
 })
+
+test_that("sim_model_from_fits builds effects from marks", {
+  withr::local_seed(1405)
+  # n counts relapses up to 2, from a start of S0.
+  counter <- function() {
+    sim_mark(
+      init = function(N, S0) S0,
+      update = "relapse",
+      draw = function(value) pmin(value + 1, 2)
+    )
+  }
+  observed_model <- sim_model(
+    L0 = sim_covariate(function(N) runif(N)),
+    S0 = sim_covariate(function(N) rbinom(N, 1, 0.3)),
+    n = counter(),
+    censoring = sim_process("censoring", eta = 0.1, nu = 1),
+    relapse = sim_process("transient", eta = 0.5, nu = 1),
+    death = sim_process("terminal", eta = 0.1, nu = 1),
+    effects = list(
+      sim_effect(death ~ n, coef = 0.8),
+      sim_effect(relapse ~ L0, coef = 0.5)
+    )
+  )
+  observed <- format_interval_data(
+    simulate_events(observed_model, n = 2000),
+    mark_cols = "n"
+  )
+  fit <- function(event) {
+    coxph(
+      as.formula(paste0(
+        "Surv(tstart, tstop, event == '",
+        event,
+        "') ~ L0 + n"
+      )),
+      data = observed
+    )
+  }
+  fits <- list(
+    censoring = fit("censoring"),
+    relapse = fit("relapse"),
+    death = fit("death")
+  )
+  types <- c(censoring = "censoring", relapse = "transient", death = "terminal")
+
+  model <- sim_model_from_fits(
+    fits,
+    observed,
+    types,
+    marks = list(n = counter())
+  )
+  expect_true("S0" %in% names(model$covariates))
+  expect_s3_class(model$covariates$n, "sim_mark")
+  death_n <- Filter(
+    function(effect) {
+      effect$to == "death" && effect$from == "n"
+    },
+    model$effects
+  )
+  expect_length(death_n, 1)
+  expect_equal(death_n[[1]]$coef, unname(coef(fits$death)["n"]))
+
+  simulated <- simulate_events(model, n = 500)
+  expect_equal(simulated$n, pmin(simulated$S0 + simulated$relapse, 2))
+  expect_error(
+    sim_model_from_fits(fits, observed, types, marks = list(death = counter())),
+    "name of a process"
+  )
+})

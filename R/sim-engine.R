@@ -607,13 +607,15 @@
 }
 
 # New values of mark `nm` for individuals `rows`, from its sim_mark() draw
-# function given N and `lp`, the linear predictor of the effects into it.
+# function given N, `lp`, the linear predictor of the effects into it,
+# `value`, the mark before the event, and `event`, the process that fired.
 # `covariates` and `event_counts` are the values just before the current
 # event, and `history` includes it (with marks not yet redrawn at it NA).
 .sim_draw_mark <- function(
   nm,
   draw,
   rows,
+  event,
   effects,
   covariates,
   event_counts,
@@ -636,7 +638,12 @@
     history = history,
     event_history = event_history
   )[, nm]
-  args <- list(N = length(rows), lp = lp)
+  args <- list(
+    N = length(rows),
+    lp = lp,
+    value = covariates[[nm]][rows],
+    event = event
+  )
   value <- do.call(draw, args[names(formals(draw))])
   if (!is.numeric(value) || length(value) != length(rows)) {
     stop(
@@ -870,12 +877,14 @@
     }
 
     for (nm in names(marks)) {
-      hit <- alive[events %in% marks[[nm]]$update]
+      updated <- events %in% marks[[nm]]$update
+      hit <- alive[updated]
       if (length(hit) > 0) {
         covariates[[nm]][hit] <- .sim_draw_mark(
           nm,
           marks[[nm]]$draw,
           hit,
+          events[updated],
           mark_effects,
           covariates_before,
           event_counts_before,

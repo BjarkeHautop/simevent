@@ -110,8 +110,10 @@ sim_derived <- function(fn) {
 #' @param update Character. Names of the `"transient"` [sim_process()]es
 #'   whose events redraw the mark.
 #' @param draw Function returning the new values. It may take `N` (number of
-#'   individuals updated) and `lp` (their linear predictor, `0` if no effect
-#'   goes into the mark).
+#'   individuals updated), `lp` (their linear predictor, `0` if no effect
+#'   goes into the mark), `value` (their value of the mark before the
+#'   event) and `event` (the name of the process that fired, one of
+#'   `update`), e.g. `function(value) pmin(value + 1, 3)` for a count.
 #'
 #' @return An object of class `sim_mark`, for use in [sim_model()].
 #' @seealso [sim_model()], [sim_covariate()], [sim_effect()]
@@ -138,6 +140,31 @@ sim_derived <- function(fn) {
 #' )
 #' summary(model)
 #' head(simulate_events(model, n = 5, max_cens = 5), 10)
+#'
+#' # A mark set by rules rather than drawn: the comorbidity score recorded at
+#' # each readmission, split by the score recorded (readmit_low and
+#' # readmit_high), and the number of readmissions so far, counted up to 2.
+#' # draw() gets the value before the event and the process that fired:
+#' model <- sim_model(
+#'   score0 = sim_covariate(function(N) rbinom(N, 1, 0.3)),
+#'   readmit_low = sim_process("transient", eta = 0.3, nu = 1),
+#'   readmit_high = sim_process("transient", eta = 0.2, nu = 1),
+#'   death = sim_process("terminal", eta = 0.05, nu = 1),
+#'   score = sim_mark(
+#'     init = function(N, score0) score0,
+#'     update = c("readmit_low", "readmit_high"),
+#'     draw = function(event) as.numeric(event == "readmit_high")
+#'   ),
+#'   readmissions = sim_mark(
+#'     init = function(N) rep(0, N),
+#'     update = c("readmit_low", "readmit_high"),
+#'     draw = function(value) pmin(value + 1, 2)
+#'   ),
+#'   effects = list(
+#'     sim_effect(death ~ score + readmissions, coef = c(1, 0.5))
+#'   )
+#' )
+#' head(simulate_events(model, n = 5, max_cens = 5), 10)
 #' @export
 sim_mark <- function(init, update, draw) {
   checkmate::assert_function(init)
@@ -155,10 +182,10 @@ sim_mark <- function(init, update, draw) {
     unique = TRUE
   )
   checkmate::assert_function(draw)
-  bad_args <- setdiff(names(formals(draw)), c("N", "lp"))
+  bad_args <- setdiff(names(formals(draw)), c("N", "lp", "value", "event"))
   if (length(bad_args) > 0) {
     stop(
-      "sim_mark()'s draw may only take 'N' and 'lp'; got '",
+      "sim_mark()'s draw may only take 'N', 'lp', 'value' and 'event'; got '",
       paste(bad_args, collapse = ", "),
       "'. Put other dependencies in sim_effect()s into the mark."
     )
@@ -1268,7 +1295,8 @@ simulate_events <- function(
 #' A formula term naming another process (e.g. `relapse` in
 #' `~ L0 + relapse`) becomes a [sim_effect()] from that process. Its
 #' coefficient is only valid if that fit treated it as time-varying (e.g.
-#' using [format_interval_data()]).
+#' using [format_interval_data()]). Likewise, a term naming one of `marks`
+#' becomes a [sim_effect()] from that mark.
 #'
 #' @param fits Named list of [survival::coxph()] fits, one per process.
 #' @param data The `data.frame` the fits were estimated from. If it has an
@@ -1279,6 +1307,10 @@ simulate_events <- function(
 #'   with the same names as `fits`.
 #' @param limits Named numeric vector giving `limit` for any `"transient"`
 #'   process not using the default (`limit = Inf`).
+#' @param marks Named list of [sim_mark()]s, time-varying covariates the
+#'   fits use by name, e.g. a count of events since the last visit, kept by
+#'   the fits as a time-varying column. The covariates their `init` takes
+#'   are resampled from `data` with the others.
 #'
 #' @return A [sim_model()], ready for [simulate_events()].
 #' @seealso [simulate_events()]
@@ -1328,8 +1360,52 @@ simulate_events <- function(
 #'   observed = prop.table(table(factor(observed_data$event, event_levels))),
 #'   simulated = prop.table(table(new_data$event))
 #' )
+#'
+#' # A time-varying covariate kept by the fits, here the number of relapses
+#' # so far counted up to 2, is passed as a sim_mark() so it keeps changing
+#' # in the simulation:
+#' relapses <- sim_mark(
+#'   init = function(N) rep(0, N),
+#'   update = "relapse",
+#'   draw = function(value) pmin(value + 1, 2)
+#' )
+#' relapse_model <- sim_model(
+#'   L0 = sim_covariate(function(N) runif(N)),
+#'   n = relapses,
+#'   censoring = sim_process("censoring", eta = 0.1, nu = 1),
+#'   relapse = sim_process("transient", eta = 0.5, nu = 1),
+#'   death = sim_process("terminal", eta = 0.1, nu = 1),
+#'   effects = list(sim_effect(death ~ L0 + n, coef = c(0.5, 0.8)))
+#' )
+#' relapse_data <- format_interval_data(
+#'   simulate_events(relapse_model, n = 1000),
+#'   mark_cols = "n"
+#' )
+#' fit_event <- function(event) {
+#'   coxph(
+#'     Surv(tstart, tstop, relapse_data$event == event) ~ L0 + n,
+#'     data = relapse_data
+#'   )
+#' }
+#' refitted <- sim_model_from_fits(
+#'   list(
+#'     censoring = fit_event("censoring"),
+#'     relapse = fit_event("relapse"),
+#'     death = fit_event("death")
+#'   ),
+#'   relapse_data,
+#'   types = c(censoring = "censoring", relapse = "transient", death = "terminal"),
+#'   marks = list(n = relapses)
+#' )
+#' head(simulate_events(refitted, n = 5))
 #' @export
-sim_model_from_fits <- function(fits, data, types, limits = numeric()) {
+sim_model_from_fits <- function(
+  fits,
+  data,
+  types,
+  limits = numeric(),
+  marks = list()
+) {
   checkmate::assert_list(fits, names = "unique", min.len = 1)
   if (!all(vapply(fits, inherits, logical(1), what = "coxph"))) {
     stop("Every entry of fits must be a survival::coxph() fit.")
@@ -1343,6 +1419,11 @@ sim_model_from_fits <- function(fits, data, types, limits = numeric()) {
   )
   checkmate::assert_numeric(limits, any.missing = FALSE, names = "unique")
   checkmate::assert_subset(names(limits), names(types)[types == "transient"])
+  checkmate::assert_list(marks, types = "sim_mark", names = "unique")
+  clash <- intersect(names(marks), names(types))
+  if (length(clash) > 0) {
+    stop("marks have the name of a process: ", paste(clash, collapse = ", "))
+  }
 
   var_names <- unique(unlist(lapply(fits, function(fit) {
     all.vars(stats::delete.response(stats::terms(fit)))
@@ -1351,7 +1432,15 @@ sim_model_from_fits <- function(fits, data, types, limits = numeric()) {
   # cross-process effect e.g. coxph(Surv(...) ~ L0 + relapse), where
   # relapse is itself a simulated process's event count, not a baseline
   # covariate to regenerate.
-  covariate_names <- setdiff(var_names, names(types))
+  # The covariates the marks start from are resampled too.
+  init_names <- unlist(
+    lapply(marks, function(mark) setdiff(names(formals(mark$init)), "N")),
+    use.names = FALSE
+  )
+  covariate_names <- setdiff(
+    union(var_names, init_names),
+    c(names(types), names(marks))
+  )
   missing_cols <- setdiff(covariate_names, names(data))
   if (length(missing_cols) > 0) {
     stop(
@@ -1397,6 +1486,7 @@ sim_model_from_fits <- function(fits, data, types, limits = numeric()) {
     }
   }
 
+  baseline_nodes <- c(baseline_nodes, marks)
   node_names <- c(names(baseline_nodes), names(types))
   process_nodes <- lapply(stats::setNames(nm = names(fits)), function(proc) {
     sim_process(

@@ -9,7 +9,7 @@ test_that("sim_mark validates its inputs", {
   expect_error(sim_mark(draw, "visit", 1), "function")
   expect_error(
     sim_mark(draw, "visit", function(N, bp) bp),
-    "may only take 'N' and 'lp'; got 'bp'"
+    "may only take 'N', 'lp', 'value' and 'event'; got 'bp'"
   )
   expect_s3_class(sim_mark(draw, "visit", draw), "sim_mark")
   expect_s3_class(sim_mark(draw, "visit", function(N) rnorm(N)), "sim_mark")
@@ -463,4 +463,37 @@ test_that("summary() labels marks and lists effects into them", {
   expect_equal(s$covariates$kind, "mark")
   expect_equal(s$effects$from, c("bp(event_time(visit, -1))", "bp"))
   expect_equal(s$effects$to, c("bp", "death"))
+})
+
+test_that("a mark's draw can use its value before the event and the event", {
+  # last: which of a and b fired last (1 or 2), starting at the baseline
+  # covariate L0. n: the number of events of a and b, counted up to 2.
+  model <- sim_model(
+    L0 = sim_covariate(function(N) rbinom(N, 1, 0.5)),
+    a = sim_process("transient", eta = 1, nu = 1),
+    b = sim_process("transient", eta = 1, nu = 1),
+    death = sim_process("terminal", eta = 0.3, nu = 1),
+    last = sim_mark(
+      init = function(N, L0) L0,
+      update = c("a", "b"),
+      draw = function(event) ifelse(event == "a", 1, 2)
+    ),
+    n = sim_mark(
+      init = function(N) rep(0, N),
+      update = c("a", "b"),
+      draw = function(N, value) pmin(value + 1, 2)
+    )
+  )
+  data <- simulate_events(model, n = 200, cens = 0, seed = 1)
+
+  expect_equal(data$n, pmin(data$a + data$b, 2))
+  updated <- data$event %in% c("a", "b")
+  expect_equal(
+    data$last[updated],
+    ifelse(data$event[updated] == "a", 1, 2)
+  )
+  first <- !duplicated(data$id)
+  before.any <- first & !updated
+  expect_equal(data$last[before.any], data$L0[before.any])
+  expect_equal(data$last_0, data$L0)
 })

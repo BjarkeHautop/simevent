@@ -15,8 +15,10 @@ value.}
 whose events redraw the mark.}
 
 \item{draw}{Function returning the new values. It may take \code{N} (number of
-individuals updated) and \code{lp} (their linear predictor, \code{0} if no effect
-goes into the mark).}
+individuals updated), \code{lp} (their linear predictor, \code{0} if no effect
+goes into the mark), \code{value} (their value of the mark before the
+event) and \code{event} (the name of the process that fired, one of
+\code{update}), e.g. \code{function(value) pmin(value + 1, 3)} for a count.}
 }
 \value{
 An object of class \code{sim_mark}, for use in \code{\link[=sim_model]{sim_model()}}.
@@ -67,6 +69,31 @@ model <- sim_model(
   )
 )
 summary(model)
+head(simulate_events(model, n = 5, max_cens = 5), 10)
+
+# A mark set by rules rather than drawn: the comorbidity score recorded at
+# each readmission, split by the score recorded (readmit_low and
+# readmit_high), and the number of readmissions so far, counted up to 2.
+# draw() gets the value before the event and the process that fired:
+model <- sim_model(
+  score0 = sim_covariate(function(N) rbinom(N, 1, 0.3)),
+  readmit_low = sim_process("transient", eta = 0.3, nu = 1),
+  readmit_high = sim_process("transient", eta = 0.2, nu = 1),
+  death = sim_process("terminal", eta = 0.05, nu = 1),
+  score = sim_mark(
+    init = function(N, score0) score0,
+    update = c("readmit_low", "readmit_high"),
+    draw = function(event) as.numeric(event == "readmit_high")
+  ),
+  readmissions = sim_mark(
+    init = function(N) rep(0, N),
+    update = c("readmit_low", "readmit_high"),
+    draw = function(value) pmin(value + 1, 2)
+  ),
+  effects = list(
+    sim_effect(death ~ score + readmissions, coef = c(1, 0.5))
+  )
+)
 head(simulate_events(model, n = 5, max_cens = 5), 10)
 }
 \seealso{
