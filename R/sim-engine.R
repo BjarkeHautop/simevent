@@ -310,7 +310,11 @@
 
 # n x K matrix of each process's (unscaled) cumulative baseline hazard at x.
 .sim_cumhaz_matrix <- function(baselines, x) {
-  matrix(unlist(lapply(baselines, function(b) b$H(x))), nrow = length(x))
+  matrix(
+    unlist(lapply(baselines, function(b) b$H(x))),
+    nrow = length(x),
+    ncol = length(baselines)
+  )
 }
 
 # Samples the time increment to each alive individual's next event for

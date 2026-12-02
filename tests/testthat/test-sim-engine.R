@@ -414,3 +414,21 @@ test_that(".sim_solve_in_step inverts the within-step cumulative hazard", {
     expect_equal(cum_haz(x, nu), remaining, tolerance = 1e-8)
   }
 })
+
+test_that("a cumhaz model simulates when no one has another event", {
+  # The cumulative hazards are flat after time 1 and too small to be reached,
+  # so no individual has an event before max_cens.
+  model <- sim_model(
+    relapse = sim_process(
+      "transient",
+      cumhaz = data.frame(time = c(0.5, 1), hazard = c(1e-6, 2e-6))
+    ),
+    death = sim_process(
+      "terminal",
+      cumhaz = data.frame(time = c(0.5, 1), hazard = c(1e-6, 2e-6))
+    )
+  )
+  data <- simulate_events(model, n = 5, cens = 0, max_cens = 2, seed = 1)
+  expect_equal(nrow(data), 5)
+  expect_true(all(data$event == "max_cens"))
+})
