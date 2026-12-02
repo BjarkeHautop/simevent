@@ -311,7 +311,7 @@
 # n x K matrix of each process's (unscaled) cumulative baseline hazard at x.
 .sim_cumhaz_matrix <- function(baselines, x) {
   matrix(
-    unlist(lapply(baselines, function(b) b$H(x))),
+    unlist(lapply(baselines, function(b) b$H(x)), use.names = FALSE),
     nrow = length(x),
     ncol = length(baselines)
   )
