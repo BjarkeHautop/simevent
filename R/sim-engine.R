@@ -284,6 +284,8 @@
     values <- c(0, proc$cumhaz$hazard)
     slopes <- diff(values) / diff(knots)
     list(
+      knots = knots,
+      values = values,
       H = function(t) stats::approx(knots, values, xout = t, rule = 2)$y,
       # Slope of the segment ending at t (so an event time on a knot takes
       # the slope of the segment it was reached through).
@@ -350,8 +352,12 @@
 }
 
 # Solves sum_k rate[, k] * (H_k(x) - H_k(lo)) = target for x in [lo, hi], per
-# row, by bisection (the left-hand side is increasing in x).
+# row (the left-hand side is increasing in x): exactly when every process is
+# a cumhaz process, otherwise by bisection.
 .sim_bisect_cumhaz <- function(lo, hi, rate, baselines, target) {
+  if (all(vapply(baselines, function(b) !is.null(b$knots), logical(1)))) {
+    return(.sim_invert_linear_cumhaz(lo, hi, rate, baselines, target))
+  }
   base_lo <- .sim_cumhaz_matrix(baselines, lo)
   for (i in seq_len(60)) {
     mid <- (lo + hi) / 2
@@ -361,6 +367,45 @@
     lo[!above] <- mid[!above]
   }
   (lo + hi) / 2
+}
+
+# .sim_bisect_cumhaz() when every process is a cumhaz process. Each H_k is
+# linear between the knots of all processes together, and so is the
+# left-hand side F(x) = sum_k rate[, k] * H_k(x): a binary search over the
+# knots finds the segment where F reaches F(lo) + target, and x is solved
+# for within it.
+.sim_invert_linear_cumhaz <- function(lo, hi, rate, baselines, target) {
+  knots <- sort(unique(unlist(
+    lapply(baselines, function(b) b$knots),
+    use.names = FALSE
+  )))
+  # length(knots) x K: each H_k at the knots (constant after its last one).
+  H_knots <- .sim_cumhaz_matrix(baselines, knots)
+  F_at <- function(j) rowSums(rate * H_knots[j, , drop = FALSE])
+
+  goal <- rowSums(rate * .sim_cumhaz_matrix(baselines, lo)) + target
+  # The segment knots[a] < x <= knots[b] with F(knots[a]) < goal <= F(knots[b]),
+  # starting from the knots around [lo, hi].
+  a <- pmax(findInterval(lo, knots), 1L)
+  b <- pmin(findInterval(hi, knots) + 1L, length(knots))
+  F_a <- F_at(a)
+  F_b <- F_at(b)
+  open <- b - a > 1L
+  while (any(open)) {
+    m <- (a + b) %/% 2L
+    F_m <- F_at(m)
+    below <- open & F_m < goal
+    above <- open & !below
+    a[below] <- m[below]
+    F_a[below] <- F_m[below]
+    b[above] <- m[above]
+    F_b[above] <- F_m[above]
+    open <- b - a > 1L
+  }
+  x <- knots[a] + (goal - F_a) * (knots[b] - knots[a]) / (F_b - F_a)
+  # A flat segment (F_b == F_a) only holds a solution at its end.
+  x[!is.finite(x)] <- knots[b][!is.finite(x)]
+  pmin(pmax(x, lo), hi)
 }
 
 # Samples the time increment to each alive individual's next event, for one
@@ -585,7 +630,7 @@
   num_events <- length(eta)
   if (anyNA(nu)) {
     hazard_mat <- matrix(
-      unlist(lapply(baselines, function(b) b$h(t_alive))),
+      unlist(lapply(baselines, function(b) b$h(t_alive)), use.names = FALSE),
       nrow = num_events,
       byrow = TRUE
     )

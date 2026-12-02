@@ -415,6 +415,36 @@ test_that(".sim_solve_in_step inverts the within-step cumulative hazard", {
   }
 })
 
+test_that(".sim_bisect_cumhaz inverts piecewise-linear cumulative hazards exactly", {
+  set.seed(1)
+  baselines <- .sim_baselines(list(
+    a = sim_process(
+      "terminal",
+      cumhaz = data.frame(time = c(0.5, 1, 2), hazard = c(0.1, 0.4, 0.5))
+    ),
+    b = sim_process(
+      "terminal",
+      cumhaz = data.frame(time = c(0.3, 1.5), hazard = c(0.2, 0.9))
+    )
+  ))
+  n <- 200
+  lo <- runif(n, 0, 1.5)
+  hi <- lo + runif(n, 0.1, 1.5)
+  rate <- matrix(runif(2 * n, 0.5, 2), ncol = 2)
+  cum_haz <- function(x) {
+    rowSums(
+      rate *
+        (.sim_cumhaz_matrix(baselines, x) -
+          .sim_cumhaz_matrix(baselines, lo))
+    )
+  }
+  target <- runif(n) * cum_haz(hi)
+
+  x <- .sim_bisect_cumhaz(lo, hi, rate, baselines, target)
+  expect_true(all(x >= lo & x <= hi))
+  expect_equal(cum_haz(x), target, tolerance = 1e-12)
+})
+
 test_that("a cumhaz model simulates when no one has another event", {
   # The cumulative hazards are flat after time 1 and too small to be reached,
   # so no individual has an event before max_cens.
