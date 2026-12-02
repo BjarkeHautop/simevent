@@ -9,7 +9,7 @@ per process, so simulated data resembles the data they were fit to.
 ## Usage
 
 ``` r
-sim_model_from_fits(fits, data, types, limits = numeric())
+sim_model_from_fits(fits, data, types, limits = numeric(), marks = list())
 ```
 
 ## Arguments
@@ -41,6 +41,15 @@ sim_model_from_fits(fits, data, types, limits = numeric())
   Named numeric vector giving `limit` for any `"transient"` process not
   using the default (`limit = Inf`).
 
+- marks:
+
+  Named list of
+  [`sim_mark()`](https://github.com/BjarkeHautop/simevent/reference/sim_mark.md)s,
+  time-varying covariates the fits use by name, e.g. a count of events
+  since the last visit, kept by the fits as a time-varying column. The
+  covariates their `init` takes are resampled from `data` with the
+  others.
+
 ## Value
 
 A
@@ -67,6 +76,9 @@ A formula term naming another process (e.g. `relapse` in
 from that process. Its coefficient is only valid if that fit treated it
 as time-varying (e.g. using
 [`format_interval_data()`](https://github.com/BjarkeHautop/simevent/reference/format_interval_data.md)).
+Likewise, a term naming one of `marks` becomes a
+[`sim_effect()`](https://github.com/BjarkeHautop/simevent/reference/sim_effect.md)
+from that mark.
 
 ## See also
 
@@ -132,4 +144,51 @@ rbind(
 #>           censoring cause1 cause2 max_cens
 #> observed      0.269  0.336  0.395    0.000
 #> simulated     0.277  0.328  0.393    0.002
+
+# A time-varying covariate kept by the fits, here the number of relapses
+# so far counted up to 2, is passed as a sim_mark() so it keeps changing
+# in the simulation:
+relapses <- sim_mark(
+  init = function(N) rep(0, N),
+  update = "relapse",
+  draw = function(value) pmin(value + 1, 2)
+)
+relapse_model <- sim_model(
+  L0 = sim_covariate(function(N) runif(N)),
+  n = relapses,
+  censoring = sim_process("censoring", eta = 0.1, nu = 1),
+  relapse = sim_process("transient", eta = 0.5, nu = 1),
+  death = sim_process("terminal", eta = 0.1, nu = 1),
+  effects = list(sim_effect(death ~ L0 + n, coef = c(0.5, 0.8)))
+)
+relapse_data <- format_interval_data(
+  simulate_events(relapse_model, n = 1000),
+  mark_cols = "n"
+)
+fit_event <- function(event) {
+  coxph(
+    Surv(tstart, tstop, relapse_data$event == event) ~ L0 + n,
+    data = relapse_data
+  )
+}
+refitted <- sim_model_from_fits(
+  list(
+    censoring = fit_event("censoring"),
+    relapse = fit_event("relapse"),
+    death = fit_event("death")
+  ),
+  relapse_data,
+  types = c(censoring = "censoring", relapse = "transient", death = "terminal"),
+  marks = list(n = relapses)
+)
+head(simulate_events(refitted, n = 5))
+#> Key: <id>
+#>       id       time     event        L0     n   n_0 relapse
+#>    <int>      <num>    <fctr>     <num> <num> <num>   <num>
+#> 1:     1 0.52746365   relapse 0.8212704     1     0       1
+#> 2:     1 0.76393056 censoring 0.8212704     1     0       1
+#> 3:     2 0.29360525     death 0.1456842     0     0       0
+#> 4:     3 0.62978796   relapse 0.4820283     1     0       1
+#> 5:     3 0.73685305 censoring 0.4820283     1     0       1
+#> 6:     4 0.09246921   relapse 0.1357402     1     0       1
 ```

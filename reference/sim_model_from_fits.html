@@ -9,7 +9,7 @@ process, so simulated data resembles the data they were fit to."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">simevent</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.1.9001</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.1.9002</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -49,7 +49,7 @@ process, so simulated data resembles the data they were fit to.</p>
 
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">sim_model_from_fits</span><span class="op">(</span><span class="va">fits</span>, <span class="va">data</span>, <span class="va">types</span>, limits <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/numeric.html" class="external-link">numeric</a></span><span class="op">(</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">sim_model_from_fits</span><span class="op">(</span><span class="va">fits</span>, <span class="va">data</span>, <span class="va">types</span>, limits <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/numeric.html" class="external-link">numeric</a></span><span class="op">(</span><span class="op">)</span>, marks <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -76,6 +76,13 @@ with the same names as <code>fits</code>.</p></dd>
 <dd><p>Named numeric vector giving <code>limit</code> for any <code>"transient"</code>
 process not using the default (<code>limit = Inf</code>).</p></dd>
 
+
+<dt id="arg-marks">marks<a class="anchor" aria-label="anchor" href="#arg-marks"></a></dt>
+<dd><p>Named list of <code><a href="sim_mark.html">sim_mark()</a></code>s, time-varying covariates the
+fits use by name, e.g. a count of events since the last visit, kept by
+the fits as a time-varying column. The covariates their <code>init</code> takes
+are resampled from <code>data</code> with the others.</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
@@ -94,7 +101,8 @@ follow-up ends at the last time in <code>data</code>.</p>
 <p>A formula term naming another process (e.g. <code>relapse</code> in
 <code>~ L0 + relapse</code>) becomes a <code><a href="sim_effect.html">sim_effect()</a></code> from that process. Its
 coefficient is only valid if that fit treated it as time-varying (e.g.
-using <code><a href="format_interval_data.html">format_interval_data()</a></code>).</p>
+using <code><a href="format_interval_data.html">format_interval_data()</a></code>). Likewise, a term naming one of <code>marks</code>
+becomes a <code><a href="sim_effect.html">sim_effect()</a></code> from that mark.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
@@ -160,6 +168,53 @@ using <code><a href="format_interval_data.html">format_interval_data()</a></code
 <span class="r-out co"><span class="r-pr">#&gt;</span>           censoring cause1 cause2 max_cens</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> observed      0.269  0.336  0.395    0.000</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> simulated     0.277  0.328  0.393    0.002</span>
+<span class="r-in"><span></span></span>
+<span class="r-in"><span><span class="co"># A time-varying covariate kept by the fits, here the number of relapses</span></span></span>
+<span class="r-in"><span><span class="co"># so far counted up to 2, is passed as a sim_mark() so it keeps changing</span></span></span>
+<span class="r-in"><span><span class="co"># in the simulation:</span></span></span>
+<span class="r-in"><span><span class="va">relapses</span> <span class="op">&lt;-</span> <span class="fu"><a href="sim_mark.html">sim_mark</a></span><span class="op">(</span></span></span>
+<span class="r-in"><span>  init <span class="op">=</span> <span class="kw">function</span><span class="op">(</span><span class="va">N</span><span class="op">)</span> <span class="fu"><a href="https://rdrr.io/r/base/rep.html" class="external-link">rep</a></span><span class="op">(</span><span class="fl">0</span>, <span class="va">N</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>  update <span class="op">=</span> <span class="st">"relapse"</span>,</span></span>
+<span class="r-in"><span>  draw <span class="op">=</span> <span class="kw">function</span><span class="op">(</span><span class="va">value</span><span class="op">)</span> <span class="fu"><a href="https://rdrr.io/r/base/Extremes.html" class="external-link">pmin</a></span><span class="op">(</span><span class="va">value</span> <span class="op">+</span> <span class="fl">1</span>, <span class="fl">2</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">relapse_model</span> <span class="op">&lt;-</span> <span class="fu"><a href="sim_model.html">sim_model</a></span><span class="op">(</span></span></span>
+<span class="r-in"><span>  L0 <span class="op">=</span> <span class="fu"><a href="sim_covariate.html">sim_covariate</a></span><span class="op">(</span><span class="kw">function</span><span class="op">(</span><span class="va">N</span><span class="op">)</span> <span class="fu"><a href="https://rdrr.io/r/stats/Uniform.html" class="external-link">runif</a></span><span class="op">(</span><span class="va">N</span><span class="op">)</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>  n <span class="op">=</span> <span class="va">relapses</span>,</span></span>
+<span class="r-in"><span>  censoring <span class="op">=</span> <span class="fu"><a href="sim_process.html">sim_process</a></span><span class="op">(</span><span class="st">"censoring"</span>, eta <span class="op">=</span> <span class="fl">0.1</span>, nu <span class="op">=</span> <span class="fl">1</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>  relapse <span class="op">=</span> <span class="fu"><a href="sim_process.html">sim_process</a></span><span class="op">(</span><span class="st">"transient"</span>, eta <span class="op">=</span> <span class="fl">0.5</span>, nu <span class="op">=</span> <span class="fl">1</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>  death <span class="op">=</span> <span class="fu"><a href="sim_process.html">sim_process</a></span><span class="op">(</span><span class="st">"terminal"</span>, eta <span class="op">=</span> <span class="fl">0.1</span>, nu <span class="op">=</span> <span class="fl">1</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>  effects <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="fu"><a href="sim_effect.html">sim_effect</a></span><span class="op">(</span><span class="va">death</span> <span class="op">~</span> <span class="va">L0</span> <span class="op">+</span> <span class="va">n</span>, coef <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0.5</span>, <span class="fl">0.8</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">relapse_data</span> <span class="op">&lt;-</span> <span class="fu"><a href="format_interval_data.html">format_interval_data</a></span><span class="op">(</span></span></span>
+<span class="r-in"><span>  <span class="fu"><a href="simulate_events.html">simulate_events</a></span><span class="op">(</span><span class="va">relapse_model</span>, n <span class="op">=</span> <span class="fl">1000</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>  mark_cols <span class="op">=</span> <span class="st">"n"</span></span></span>
+<span class="r-in"><span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">fit_event</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">event</span><span class="op">)</span> <span class="op">{</span></span></span>
+<span class="r-in"><span>  <span class="fu"><a href="https://rdrr.io/pkg/survival/man/coxph.html" class="external-link">coxph</a></span><span class="op">(</span></span></span>
+<span class="r-in"><span>    <span class="fu"><a href="https://rdrr.io/pkg/survival/man/Surv.html" class="external-link">Surv</a></span><span class="op">(</span><span class="va">tstart</span>, <span class="va">tstop</span>, <span class="va">relapse_data</span><span class="op">$</span><span class="va">event</span> <span class="op">==</span> <span class="va">event</span><span class="op">)</span> <span class="op">~</span> <span class="va">L0</span> <span class="op">+</span> <span class="va">n</span>,</span></span>
+<span class="r-in"><span>    data <span class="op">=</span> <span class="va">relapse_data</span></span></span>
+<span class="r-in"><span>  <span class="op">)</span></span></span>
+<span class="r-in"><span><span class="op">}</span></span></span>
+<span class="r-in"><span><span class="va">refitted</span> <span class="op">&lt;-</span> <span class="fu">sim_model_from_fits</span><span class="op">(</span></span></span>
+<span class="r-in"><span>  <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span></span></span>
+<span class="r-in"><span>    censoring <span class="op">=</span> <span class="fu">fit_event</span><span class="op">(</span><span class="st">"censoring"</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>    relapse <span class="op">=</span> <span class="fu">fit_event</span><span class="op">(</span><span class="st">"relapse"</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>    death <span class="op">=</span> <span class="fu">fit_event</span><span class="op">(</span><span class="st">"death"</span><span class="op">)</span></span></span>
+<span class="r-in"><span>  <span class="op">)</span>,</span></span>
+<span class="r-in"><span>  <span class="va">relapse_data</span>,</span></span>
+<span class="r-in"><span>  types <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>censoring <span class="op">=</span> <span class="st">"censoring"</span>, relapse <span class="op">=</span> <span class="st">"transient"</span>, death <span class="op">=</span> <span class="st">"terminal"</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>  marks <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>n <span class="op">=</span> <span class="va">relapses</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="fu"><a href="simulate_events.html">simulate_events</a></span><span class="op">(</span><span class="va">refitted</span>, n <span class="op">=</span> <span class="fl">5</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Key: &lt;id&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       id       time     event        L0     n   n_0 relapse</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>    &lt;int&gt;      &lt;num&gt;    &lt;fctr&gt;     &lt;num&gt; &lt;num&gt; &lt;num&gt;   &lt;num&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1:     1 0.52746365   relapse 0.8212704     1     0       1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2:     1 0.76393056 censoring 0.8212704     1     0       1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3:     2 0.29360525     death 0.1456842     0     0       0</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4:     3 0.62978796   relapse 0.4820283     1     0       1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5:     3 0.73685305 censoring 0.4820283     1     0       1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 6:     4 0.09246921   relapse 0.1357402     1     0       1</span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

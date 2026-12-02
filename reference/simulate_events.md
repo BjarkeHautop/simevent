@@ -98,14 +98,14 @@ model <- sim_model(
 data <- simulate_events(model, n = 100)
 head(data)
 #> Key: <id>
-#>       id      time     event      age treated illness checkup
-#>    <int>     <num>    <fctr>    <num>   <int>   <num>   <num>
-#> 1:     1 0.4736327   illness 70.19374       1       1       0
-#> 2:     1 0.5474383     death 70.19374       1       1       0
-#> 3:     2 1.8019471     death 57.43856       0       0       0
-#> 4:     3 0.2795428     death 59.63785       0       0       0
-#> 5:     4 0.2404279     death 40.11651       1       0       0
-#> 6:     5 0.9614813 censoring 49.29290       0       0       0
+#>       id      time   event      age treated illness checkup
+#>    <int>     <num>  <fctr>    <num>   <int>   <num>   <num>
+#> 1:     1 0.3784523 checkup 50.92097       0       0       1
+#> 2:     1 0.4108885   death 50.92097       0       0       1
+#> 3:     2 3.7710662   death 57.72260       1       0       0
+#> 4:     3 2.0522095   death 56.48100       0       0       0
+#> 5:     4 1.3947266   death 54.39510       0       0       0
+#> 6:     5 4.2723640   death 43.46506       1       0       0
 
 # illness has fired at most twice for everyone (limit = 2):
 all(data$illness <= 2)
@@ -121,12 +121,12 @@ data_intervened <- simulate_events(
 )
 head(data_intervened)
 #> Key: <id>
-#>       id      time     event      age treated illness checkup
-#>    <int>     <num>    <fctr>    <num>   <num>   <num>   <num>
-#> 1:     1 3.8848652   checkup 38.98588       1       0       1
-#> 2:     1 5.2881976   checkup 38.98588       1       0       2
-#> 3:     1 5.7708175   illness 38.98588       1       1       2
-#> 4:     1 6.3123415     death 38.98588       1       1       2
-#> 5:     2 0.6478508     death 59.64562       1       0       0
-#> 6:     3 3.2934048 censoring 41.74238       1       0       0
+#>       id     time     event      age treated illness checkup
+#>    <int>    <num>    <fctr>    <num>   <num>   <num>   <num>
+#> 1:     1 1.784397 censoring 42.89798       1       0       0
+#> 2:     2 1.031430   illness 41.21278       1       1       0
+#> 3:     2 1.333057   illness 41.21278       1       2       0
+#> 4:     2 1.637793     death 41.21278       1       2       0
+#> 5:     3 1.104528   illness 47.53533       1       1       0
+#> 6:     3 2.585809     death 47.53533       1       1       0
 ```

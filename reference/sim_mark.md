@@ -35,8 +35,10 @@ sim_mark(init, update, draw)
 - draw:
 
   Function returning the new values. It may take `N` (number of
-  individuals updated) and `lp` (their linear predictor, `0` if no
-  effect goes into the mark).
+  individuals updated), `lp` (their linear predictor, `0` if no effect
+  goes into the mark), `value` (their value of the mark before the
+  event) and `event` (the name of the process that fired, one of
+  `update`), e.g. `function(value) pmin(value + 1, 3)` for a count.
 
 ## Value
 
@@ -124,4 +126,54 @@ head(simulate_events(model, n = 5, max_cens = 5), 10)
 #>  8:     1 5.0000000  max_cens 57.04180 119.6530 127.4741     7         0
 #>  9:     2 0.3967493     visit 78.11898 156.1985 158.9130     1         0
 #> 10:     2 1.9714521 treatment 78.11898 156.1985 158.9130     1         1
+
+# A mark set by rules rather than drawn: the comorbidity score recorded at
+# each readmission, split by the score recorded (readmit_low and
+# readmit_high), and the number of readmissions so far, counted up to 2.
+# draw() gets the value before the event and the process that fired:
+model <- sim_model(
+  score0 = sim_covariate(function(N) rbinom(N, 1, 0.3)),
+  readmit_low = sim_process("transient", eta = 0.3, nu = 1),
+  readmit_high = sim_process("transient", eta = 0.2, nu = 1),
+  death = sim_process("terminal", eta = 0.05, nu = 1),
+  score = sim_mark(
+    init = function(N, score0) score0,
+    update = c("readmit_low", "readmit_high"),
+    draw = function(event) as.numeric(event == "readmit_high")
+  ),
+  readmissions = sim_mark(
+    init = function(N) rep(0, N),
+    update = c("readmit_low", "readmit_high"),
+    draw = function(value) pmin(value + 1, 2)
+  ),
+  effects = list(
+    sim_effect(death ~ score + readmissions, coef = c(1, 0.5))
+  )
+)
+head(simulate_events(model, n = 5, max_cens = 5), 10)
+#> Key: <id>
+#>        id      time        event score0 score score_0 readmissions
+#>     <int>     <num>       <fctr>  <int> <num>   <int>        <num>
+#>  1:     1 0.4473329  readmit_low      1     0       1            1
+#>  2:     1 0.5740711 readmit_high      1     1       1            2
+#>  3:     1 1.6000571        death      1     1       1            2
+#>  4:     2 4.1881770  readmit_low      1     0       1            1
+#>  5:     2 5.0000000     max_cens      1     0       1            1
+#>  6:     3 0.5364544  readmit_low      0     0       0            1
+#>  7:     3 2.4964673  readmit_low      0     0       0            2
+#>  8:     3 2.8378983  readmit_low      0     0       0            2
+#>  9:     3 3.0127709  readmit_low      0     0       0            2
+#> 10:     3 3.9272575        death      0     0       0            2
+#>     readmissions_0 readmit_low readmit_high
+#>              <num>       <num>        <num>
+#>  1:              0           1            0
+#>  2:              0           1            1
+#>  3:              0           1            1
+#>  4:              0           1            0
+#>  5:              0           1            0
+#>  6:              0           1            0
+#>  7:              0           2            0
+#>  8:              0           3            0
+#>  9:              0           4            0
+#> 10:              0           4            0
 ```
